@@ -1,11 +1,13 @@
+# systemd user unit. Install with: npm run install-service
+# (or copy to ~/.config/systemd/user/ and replace %h/claude-remote with your checkout path)
 [Unit]
 Description=Claude Remote web UI
 After=network-online.target
 
 [Service]
-WorkingDirectory=/home/sebas/Projects/claude-remote
-ExecStart=/home/sebas/.nvm/versions/node/v24.14.0/bin/node /home/sebas/Projects/claude-remote/server.js
-Environment=PATH=/home/sebas/.local/bin:/home/sebas/.nvm/versions/node/v24.14.0/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/claude-remote
+ExecStart=/usr/bin/env node server.js
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Restart=on-failure
 
 [Install]

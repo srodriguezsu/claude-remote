@@ -1,12 +1,20 @@
 {
   "name": "claude-remote",
   "version": "1.0.0",
-  "description": "",
+  "description": "Self-hosted web UI to run and drive Claude Code agents from your phone",
   "scripts": {
     "start": "node server.js",
-    "set-password": "node server.js set-password"
+    "set-password": "node server.js set-password",
+    "install-service": "./install-service.sh"
   },
-  "keywords": [],
+  "keywords": [
+    "claude",
+    "claude-code",
+    "remote",
+    "terminal",
+    "tailscale",
+    "mobile"
+  ],
   "type": "commonjs",
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -17,5 +25,10 @@
   "allowScripts": {
     "node-pty@1.1.0": true
   },
-  "private": true
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/srodriguezsu/claude-remote.git"
+  }
 }
