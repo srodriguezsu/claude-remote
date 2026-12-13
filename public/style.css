@@ -38,6 +38,7 @@ ul { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
 #xterm { flex:1; min-width:0; padding:2px 0 0 4px; }
 #xterm .xterm-viewport { scrollbar-width:none; }
 #xterm .xterm-viewport::-webkit-scrollbar { display:none; }
+#xterm .xterm-scrollable-element > .scrollbar, #xterm .xterm-scrollable-element > .shadow { display:none !important; }
 #sbar { width:12px; flex:none; position:relative; background:#111; touch-action:none; }
 #thumb { position:absolute; left:2px; right:2px; min-height:32px; border-radius:6px; background:#555; }
 #sbar.drag #thumb { background:var(--accent); }
