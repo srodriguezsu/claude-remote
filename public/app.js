@@ -166,7 +166,55 @@ $('#tmenu').onclick = async () => {
   const name = prompt('Rename session', $('#tname').textContent);
   if (name) { await api('/api/sessions/' + sid, { method: 'PATCH', body: { name } }); $('#tname').textContent = name; }
 };
-new ResizeObserver(() => refit()).observe($('#xterm'));
+new ResizeObserver(() => { refit(); updateBar(); }).observe($('#xterm'));
+
+// ---------- custom scrollbar (big, always visible; works with touch) ----------
+const sbar = $('#sbar'), thumb = $('#thumb');
+function updateBar() {
+  const b = term.buffer.active, total = b.baseY + term.rows;
+  const h = sbar.clientHeight;
+  const th = Math.max(term.rows / total * h, parseFloat(getComputedStyle(thumb).minHeight) || 32);
+  const top = b.baseY ? (b.viewportY / b.baseY) * (h - th) : 0;
+  thumb.style.height = th + 'px';
+  thumb.style.top = top + 'px';
+  $('#tobottom').classList.toggle('hidden', b.viewportY >= b.baseY);
+}
+term.onScroll(updateBar);
+term.onWriteParsed(updateBar);
+function scrollFromY(clientY, grabOffset) {
+  const r = sbar.getBoundingClientRect(), th = thumb.offsetHeight;
+  const frac = Math.min(1, Math.max(0, (clientY - r.top - grabOffset) / (r.height - th || 1)));
+  term.scrollToLine(Math.round(frac * term.buffer.active.baseY));
+}
+sbar.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const tr = thumb.getBoundingClientRect();
+  const onThumb = e.clientY >= tr.top && e.clientY <= tr.bottom;
+  const grab = onThumb ? e.clientY - tr.top : thumb.offsetHeight / 2; // tap the track = jump there
+  sbar.setPointerCapture(e.pointerId);
+  sbar.classList.add('drag');
+  scrollFromY(e.clientY, grab);
+  const move = ev => scrollFromY(ev.clientY, grab);
+  const up = () => { sbar.classList.remove('drag'); sbar.removeEventListener('pointermove', move); };
+  sbar.addEventListener('pointermove', move);
+  sbar.addEventListener('pointerup', up, { once: true });
+  sbar.addEventListener('pointercancel', up, { once: true });
+});
+$('#tobottom').onclick = () => term.scrollToBottom();
+
+// swipe on the terminal itself to scroll (xterm's own touch scrolling is unreliable on Android)
+let touchY = null, touchAcc = 0;
+const xel = $('#xterm');
+xel.addEventListener('touchstart', e => { touchY = e.touches[0].clientY; touchAcc = 0; }, { passive: true });
+xel.addEventListener('touchmove', e => {
+  if (touchY == null) return;
+  const y = e.touches[0].clientY, lh = xel.clientHeight / term.rows;
+  touchAcc += touchY - y; touchY = y;
+  const lines = Math.trunc(touchAcc / lh);
+  if (lines) { term.scrollLines(lines); touchAcc -= lines * lh; }
+  e.preventDefault();
+}, { passive: false });
+xel.addEventListener('touchend', () => { touchY = null; });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && sid && ws?.readyState !== 1) { clearTimeout(retry); connect(); }
 });
