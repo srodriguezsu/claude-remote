@@ -10,19 +10,56 @@ const pty = require('node-pty');
 const ROOT = __dirname;
 const CONFIG_PATH = path.join(ROOT, 'config.json');
 const STATE_PATH = path.join(ROOT, 'sessions.json');
+const AUTH_PATH = path.join(ROOT, 'auth-sessions.json'); // login cookies, so restarts don't log you out
 
 // ---------- config ----------
+function readConfigFile() {
+  return fs.existsSync(CONFIG_PATH) ? JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) : {};
+}
+function writeConfigFile(cfg) {
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+}
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `scrypt:${salt}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`;
+}
+function checkPassword(pw, stored) {
+  const [, salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const a = crypto.scryptSync(String(pw), salt, 64), b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// `node server.js set-password <user> <password>` (or `npm run set-password -- <user> <password>`)
+if (process.argv[2] === 'set-password') {
+  const [user, pw] = process.argv.slice(3);
+  if (!user || !pw) { console.error('usage: node server.js set-password <user> <password>'); process.exit(1); }
+  const cfg = readConfigFile();
+  delete cfg.token;
+  cfg.user = user;
+  cfg.passwordHash = hashPassword(pw);
+  writeConfigFile(cfg);
+  if (fs.existsSync(AUTH_PATH)) fs.unlinkSync(AUTH_PATH); // log out every device
+  console.log(`Credentials updated for "${user}". Restart the server.`);
+  process.exit(0);
+}
+
 function loadConfig() {
-  let cfg = {};
-  if (fs.existsSync(CONFIG_PATH)) cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-  if (!cfg.token) {
-    cfg.token = crypto.randomBytes(18).toString('base64url');
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify({ ...cfg }, null, 2), { mode: 0o600 });
+  const cfg = readConfigFile();
+  if (!cfg.user || !cfg.passwordHash) {
+    const pw = crypto.randomBytes(9).toString('base64url');
+    delete cfg.token;
+    cfg.user = cfg.user || 'admin';
+    cfg.passwordHash = hashPassword(pw);
+    writeConfigFile(cfg);
+    console.log(`No credentials set. Created user "${cfg.user}" with password: ${pw}`);
+    console.log('Change it with: npm run set-password -- <user> <password>');
   }
   return {
+    user: cfg.user,
+    passwordHash: cfg.passwordHash,
     host: process.env.HOST || cfg.host || '0.0.0.0',
     port: Number(process.env.PORT || cfg.port || 5018),
-    token: cfg.token,
     home: cfg.home || os.homedir(),
     claudeBin: cfg.claudeBin || 'claude',
     favorites: cfg.favorites || [],
@@ -125,11 +162,44 @@ const STATIC = {
 };
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
+// Login sessions: random id in an HttpOnly cookie -> expiry. Stored hashed on disk.
+const SESSION_TTL = 365 * 24 * 3600 * 1000;
+let authSessions = {};
+try { authSessions = JSON.parse(fs.readFileSync(AUTH_PATH, 'utf8')); } catch {}
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+function saveAuth() { fs.writeFileSync(AUTH_PATH, JSON.stringify(authSessions), { mode: 0o600 }); }
+function getCookie(req, name) {
+  const c = (req.headers.cookie || '').split(';').map(c => c.trim()).find(c => c.startsWith(name + '='));
+  return c ? decodeURIComponent(c.slice(name.length + 1)) : '';
+}
 function authed(req) {
-  const cookie = (req.headers.cookie || '').split(';').map(c => c.trim()).find(c => c.startsWith('cr_token='));
-  const given = cookie ? decodeURIComponent(cookie.slice(9)) : (req.headers['x-token'] || '');
-  const a = Buffer.from(String(given)), b = Buffer.from(CFG.token);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const sid = getCookie(req, 'cr_session');
+  const exp = sid && authSessions[sha(sid)];
+  return !!exp && exp > Date.now();
+}
+
+// simple brute-force brake: per-IP failures
+const failures = new Map();
+function loginBlocked(ip) {
+  const f = failures.get(ip);
+  return f && f.count >= 5 && Date.now() - f.last < 60_000 * Math.min(f.count - 4, 30);
+}
+function noteFailure(ip) {
+  const f = failures.get(ip) || { count: 0, last: 0 };
+  f.count++; f.last = Date.now(); failures.set(ip, f);
+}
+
+function loginPage(error = '') {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#16161a">
+<title>Claude Remote · Login</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
+<style>form{max-width:340px;margin:15vh auto;padding:20px;display:flex;flex-direction:column;gap:12px}
+.err{color:var(--bad);margin:0}</style></head><body>
+<form method="post" action="/login"><h1 style="margin:0 0 8px">Claude Remote</h1>
+${error ? `<p class="err">${error}</p>` : ''}
+<input name="username" placeholder="Username" autocomplete="username" autocapitalize="off" required autofocus>
+<input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+<button class="primary" type="submit">Log in</button></form></body></html>`;
 }
 
 function json(res, code, obj) {
@@ -160,14 +230,35 @@ function safeIsDir(p) { try { return fs.statSync(p).isDirectory(); } catch { ret
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    // Login: /login?token=... sets a long-lived cookie (bookmark it once on the phone).
-    if (url.pathname === '/login') {
-      const t = url.searchParams.get('token') || '';
-      if (t !== CFG.token) return json(res, 401, { error: 'bad token' });
-      res.writeHead(302, {
-        'set-cookie': `cr_token=${encodeURIComponent(t)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`,
+    if (url.pathname === '/login' && req.method === 'POST') {
+      const ip = req.socket.remoteAddress;
+      const html = (code, msg) => { res.writeHead(code, { 'content-type': 'text/html' }); res.end(loginPage(msg)); };
+      if (loginBlocked(ip)) return html(429, 'Too many attempts. Try again later.');
+      let raw = '';
+      for await (const c of req) { raw += c; if (raw.length > 10_000) return html(413, 'Too large'); }
+      const form = new URLSearchParams(raw);
+      const okUser = form.get('username') === CFG.user;
+      const okPw = checkPassword(form.get('password') || '', CFG.passwordHash);
+      if (!okUser || !okPw) { noteFailure(ip); return html(401, 'Wrong username or password.'); }
+      failures.delete(ip);
+      const sid = crypto.randomBytes(32).toString('base64url');
+      authSessions[sha(sid)] = Date.now() + SESSION_TTL;
+      for (const [k, exp] of Object.entries(authSessions)) if (exp < Date.now()) delete authSessions[k];
+      saveAuth();
+      res.writeHead(303, {
+        'set-cookie': `cr_session=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL / 1000}`,
         location: '/',
       });
+      return res.end();
+    }
+    if (url.pathname === '/login') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end(loginPage());
+    }
+    if (url.pathname === '/logout') {
+      const sid = getCookie(req, 'cr_session');
+      if (sid) { delete authSessions[sha(sid)]; saveAuth(); }
+      res.writeHead(303, { 'set-cookie': 'cr_session=; Path=/; Max-Age=0', location: '/login' });
       return res.end();
     }
     if (STATIC[url.pathname] && (url.pathname !== '/' || authed(req))) {
@@ -176,8 +267,8 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(f).pipe(res);
     }
     if (url.pathname === '/') {
-      res.writeHead(401, { 'content-type': 'text/html' });
-      return res.end('<meta name=viewport content="width=device-width"><p style="font:16px sans-serif;padding:2em">Not logged in. Open <code>/login?token=…</code> (token is in config.json on the server).</p>');
+      res.writeHead(302, { location: '/login' });
+      return res.end();
     }
     if (!url.pathname.startsWith('/api/')) return json(res, 404, { error: 'not found' });
     if (!authed(req)) return json(res, 401, { error: 'unauthorized' });
@@ -262,6 +353,6 @@ setInterval(() => wss.clients.forEach(ws => ws.readyState === 1 && ws.ping()), 2
 restoreDead();
 server.listen(CFG.port, CFG.host, () => {
   console.log(`claude-remote listening on http://${CFG.host}:${CFG.port}`);
-  console.log(`login: http://<this-host>:${CFG.port}/login?token=${CFG.token}`);
+  console.log(`log in as "${CFG.user}" at http://<this-host>:${CFG.port}/`);
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { persist(); process.exit(0); });

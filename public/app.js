@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const api = async (url, opts = {}) => {
   const r = await fetch(url, { headers: { 'content-type': 'application/json' }, ...opts,
     body: opts.body ? JSON.stringify(opts.body) : undefined });
-  if (r.status === 401) { location.reload(); throw new Error('unauthorized'); }
+  if (r.status === 401) { location.href = "/login"; throw new Error('unauthorized'); }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;

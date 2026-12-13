@@ -10,11 +10,15 @@ Keep Claude Code agents running on this machine and drive them from your phone o
 ## Run
 ```
 npm install
-npm start                      # prints the login URL with the token
+npm start                      # first run creates user "admin" and prints a random password
 ```
-Open `http://<tailscale-ip>:5018/login?token=<token>` once on each device. This sets a cookie for a year. In Chrome, use "Add to Home screen" to get an app-like window.
+Set your login (the password is stored only as a scrypt hash in `config.json`, and changing it logs out every device):
+```
+npm run set-password -- <user> <password>
+```
+Open `http://<tailscale-ip>:5018/`, log in, and you stay logged in for a year on that device. The URL never contains a secret, so it's safe to bookmark. Logins are rate-limited after 5 failed attempts.
 
-Config lives in `config.json`, which is created on first run: `token`, `port`, `host`, `home`, `favorites` (folder paths shown as chips), `claudeBin`.
+Config lives in `config.json`: `user`, `passwordHash`, `port`, `host`, `home`, `favorites` (folder paths shown as chips), `claudeBin`.
 
 ## Run as a service
 ```
