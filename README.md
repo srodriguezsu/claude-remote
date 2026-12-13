@@ -14,7 +14,7 @@ Typing into a terminal app on a phone is painful: no autocomplete, no voice typi
 - **Touch scrolling.** A large draggable scrollbar, swipe-to-scroll, and a jump-to-bottom button.
 - **Multiple devices at once.** Watch the same session from your laptop and phone. The session reconnects on its own after the phone sleeps or the network changes.
 - **Installable as a PWA.** Use "Add to Home screen" for an app-like window.
-- **Small.** A single Node server (~400 lines), vanilla JS frontend, no build step. Dependencies: `node-pty`, `ws`, `xterm.js`.
+- **Small.** A single Node server (~360 lines), vanilla JS frontend, no build step. Dependencies: `node-pty`, `ws`, `xterm.js`.
 
 ## Requirements
 
