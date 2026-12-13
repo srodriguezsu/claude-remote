@@ -12,7 +12,7 @@ Keep Claude Code agents running on this machine and drive them from your phone o
 npm install
 npm start                      # prints the login URL with the token
 ```
-Open `http://<tailscale-ip>:7680/login?token=<token>` once on each device. This sets a cookie for a year. In Chrome, use "Add to Home screen" to get an app-like window.
+Open `http://<tailscale-ip>:5018/login?token=<token>` once on each device. This sets a cookie for a year. In Chrome, use "Add to Home screen" to get an app-like window.
 
 Config lives in `config.json`, which is created on first run: `token`, `port`, `host`, `home`, `favorites` (folder paths shown as chips), `claudeBin`.
 

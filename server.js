@@ -21,7 +21,7 @@ function loadConfig() {
   }
   return {
     host: process.env.HOST || cfg.host || '0.0.0.0',
-    port: Number(process.env.PORT || cfg.port || 7680),
+    port: Number(process.env.PORT || cfg.port || 5018),
     token: cfg.token,
     home: cfg.home || os.homedir(),
     claudeBin: cfg.claudeBin || 'claude',
