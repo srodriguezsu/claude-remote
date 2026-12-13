@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#16161a">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<title>Claude Remote</title>
+<link rel="stylesheet" href="/xterm.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Session list -->
+  <section id="home" class="view">
+    <header><h1>Claude Remote</h1><button id="refresh" class="icon" title="Refresh">⟳</button></header>
+    <ul id="sessions"></ul>
+    <p id="empty" class="muted">No sessions yet.</p>
+    <button id="new" class="fab">＋ New agent</button>
+  </section>
+
+  <!-- Folder picker / new session -->
+  <section id="picker" class="view hidden">
+    <header><button class="icon back" data-to="home">‹</button><h1>New agent</h1></header>
+    <div id="favs" class="chips"></div>
+    <div class="pathbar"><button id="up" class="icon">↑</button><input id="path" spellcheck="false" autocapitalize="off"></div>
+    <input id="filter" placeholder="Filter folders…" autocapitalize="off">
+    <ul id="dirs"></ul>
+    <div class="launch">
+      <div class="row">
+        <select id="mode">
+          <option value="new">New conversation</option>
+          <option value="continue">Continue last (--continue)</option>
+          <option value="resume">Pick conversation (--resume)</option>
+        </select>
+        <label class="check"><input type="checkbox" id="skip"> skip perms</label>
+      </div>
+      <textarea id="prompt" rows="2" placeholder="Optional first prompt…"></textarea>
+      <button id="start" class="primary">Start in <span id="startdir"></span></button>
+    </div>
+  </section>
+
+  <!-- Terminal -->
+  <section id="term" class="view hidden">
+    <header>
+      <button class="icon back" data-to="home">‹</button>
+      <h1 id="tname"></h1>
+      <span id="tstatus" class="dot"></span>
+      <button id="tmenu" class="icon">⋯</button>
+    </header>
+    <div id="xterm"></div>
+    <div id="dead" class="hidden">Session ended. <button id="restart">Restart (--continue)</button></div>
+    <div id="keys">
+      <button data-k="esc">Esc</button>
+      <button data-k="stab">⇧Tab</button>
+      <button data-k="tab">Tab</button>
+      <button data-k="up">↑</button>
+      <button data-k="down">↓</button>
+      <button data-k="left">←</button>
+      <button data-k="right">→</button>
+      <button data-k="enter">⏎</button>
+      <button data-k="ctrlc">^C</button>
+      <button data-k="slash">/</button>
+      <button data-k="1">1</button>
+      <button data-k="2">2</button>
+      <button data-k="3">3</button>
+      <button data-k="kbd" title="Type straight into terminal">⌨</button>
+    </div>
+    <form id="composer">
+      <textarea id="input" rows="1" placeholder="Message Claude…" enterkeyhint="send"></textarea>
+      <button type="submit" class="primary">➤</button>
+    </form>
+  </section>
+
+  <script src="/xterm.js"></script>
+  <script src="/addon-fit.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
