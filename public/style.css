@@ -34,7 +34,15 @@ ul { list-style:none; margin:0; padding:0; overflow:auto; flex:1; }
 .check { white-space:nowrap; font-size:13px; display:flex; gap:4px; align-items:center; }
 .check input { width:auto; }
 
-#xterm { flex:1; min-height:0; padding:2px 0 0 4px; background:#000; }
+#termwrap { flex:1; min-height:0; display:flex; position:relative; background:#000; }
+#xterm { flex:1; min-width:0; padding:2px 0 0 4px; }
+#xterm .xterm-viewport { scrollbar-width:none; }
+#xterm .xterm-viewport::-webkit-scrollbar { display:none; }
+#sbar { width:12px; flex:none; position:relative; background:#111; touch-action:none; }
+#thumb { position:absolute; left:2px; right:2px; min-height:32px; border-radius:6px; background:#555; }
+#sbar.drag #thumb { background:var(--accent); }
+@media (pointer: coarse) { #sbar { width:26px; } #thumb { left:5px; right:5px; min-height:48px; } }
+#tobottom { position:absolute; right:36px; bottom:10px; border-radius:50%; width:40px; height:40px; padding:0; opacity:.85; }
 #dead { padding:8px; text-align:center; background:#3a1f1f; }
 #keys { display:flex; gap:4px; padding:4px; overflow-x:auto; flex:none; background:var(--panel); border-top:1px solid var(--line); }
 #keys button { padding:6px 10px; font-size:14px; flex:none; font-family:ui-monospace, monospace; }
